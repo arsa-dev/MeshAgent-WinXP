@@ -1,0 +1,25 @@
+diff --git a/microscript/ILibDuktape_GenericMarshal.c b/microscript/ILibDuktape_GenericMarshal.c
+index c348f11..ab74119 100644
+--- a/microscript/ILibDuktape_GenericMarshal.c
++++ b/microscript/ILibDuktape_GenericMarshal.c
+@@ -1815,6 +1815,10 @@ duk_ret_t ILibDuktape_GenericMarshal_MethodInvokeAsync_thread_id(duk_context *ct
+ 	return(1);
+ 	
+ }
++#if defined(WIN32) && defined(MESHAGENT_XP)
++// src/xpfallback.c (MeshAgent-WinXP): implementations for APIs that XP's DLLs do not export
++extern void* ILibXP_FallbackProc(void *module, const char *name);
++#endif
+ duk_ret_t ILibDuktape_GenericMarshal_CreateMethod(duk_context *ctx)
+ {
+ 	void* module = NULL;
+@@ -1844,6 +1848,9 @@ duk_ret_t ILibDuktape_GenericMarshal_CreateMethod(duk_context *ctx)
+ 
+ #ifdef WIN32
+ 	funcAddress = (void*)GetProcAddress((HMODULE)module, (LPCSTR)funcName);
++#ifdef MESHAGENT_XP
++	if (funcAddress == NULL) { funcAddress = ILibXP_FallbackProc(module, funcName); }
++#endif
+ #else
+ 	funcAddress = (void*)dlsym(module, funcName);
+ #endif

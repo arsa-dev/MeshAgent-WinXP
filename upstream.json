@@ -1,0 +1,16 @@
+{
+  "meshagent": {
+    "repository": "https://github.com/Ylianst/MeshAgent.git",
+    "commit": "0e6b4f7fea6c88ad1978206550d202a7f33741c5",
+    "commitDate": "2026-11-04"
+  },
+  "yythunks": {
+    "version": "v1.2.3",
+    "asset": "YY-Thunks-Objs.zip",
+    "sha256": "4dc68ec8784e0afed7284e4393aec672873608161c3a5ae52faf618875d95b81"
+  },
+  "testedWith": {
+    "meshcentral": "1.3.1",
+    "windows": "Windows XP Professional SP3 (x86)"
+  }
+}

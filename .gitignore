@@ -1,0 +1,7 @@
+_work/
+dist/
+pkg/
+pkg-notes.md
+*.rej
+*.orig
+.DS_Store

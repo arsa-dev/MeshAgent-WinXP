@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Windows XP SP3 settings for MeshService (Release|Win32), injected without editing the upstream vcxproj:
+    msbuild ... /p:ForceImportAfterCppTargets=<this file> /p:YYThunksObj=<path>\YY_Thunks_for_WinXP.obj
+-->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <!-- Upstream pre-build needs git log output and post-build runs the agent: build.ps1 does that work -->
+    <PreBuildEventUseInBuild>false</PreBuildEventUseInBuild>
+    <PostBuildEventUseInBuild>false</PostBuildEventUseInBuild>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <!-- Enables the code in patches/ -->
+      <PreprocessorDefinitions>MESHAGENT_XP;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <!-- Static initialization without implicit TLS (recommended for XP) -->
+      <AdditionalOptions>/Zc:threadSafeInit- %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <Link>
+      <!-- YY-Thunks must come BEFORE kernel32.lib & co.: it replaces Vista+ APIs with emulations -->
+      <AdditionalDependencies>$(YYThunksObj);%(AdditionalDependencies);delayimp.lib</AdditionalDependencies>
+      <!-- ncrypt.dll / bcrypt.dll do not exist on XP -->
+      <DelayLoadDLLs>ncrypt.dll;bcrypt.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
+      <!-- /SUBSYSTEM:CONSOLE,5.01: without it the XP loader rejects the program -->
+      <MinimumRequiredVersion>5.01</MinimumRequiredVersion>
+      <!-- Symbol map: XP has no ASLR, so crash addresses written to MeshAgent.log can be looked up here -->
+      <GenerateMapFile>true</GenerateMapFile>
+      <MapFileName>$(OutDir)$(TargetName).map</MapFileName>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <!-- Implementations for APIs that XP's DLLs do not export (requested by _GenericMarshal from JavaScript) -->
+    <ClCompile Include="$(MSBuildThisFileDirectory)..\src\xpfallback.c" />
+  </ItemGroup>
+</Project>

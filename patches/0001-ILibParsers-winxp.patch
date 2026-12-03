@@ -1,0 +1,105 @@
+diff --git a/microstack/ILibParsers.c b/microstack/ILibParsers.c
+index fdac64a..acaa99c 100644
+--- a/microstack/ILibParsers.c
++++ b/microstack/ILibParsers.c
+@@ -2801,6 +2801,27 @@ void ILib_WindowsExceptionDebugEx(ILib_DumpEnabledContext *dumpEnabledExceptionC
+ 		}
+ 	}
+ 	
++#if defined(MESHAGENT_XP) && !defined(WIN64)
++	{
++		// XP's dbghelp cannot walk this stack and has no PDB: also log Eip and every stack value that
++		// points into our own code (probable return addresses). Resolve them with MeshService.map
++		// (XP has no ASLR, so the image always loads at its preferred base).
++		extern IMAGE_DOS_HEADER __ImageBase;
++		PIMAGE_NT_HEADERS ntHdr = (PIMAGE_NT_HEADERS)((char*)&__ImageBase + __ImageBase.e_lfanew);
++		DWORD codeLo = (DWORD)(ULONG_PTR)&__ImageBase + ntHdr->OptionalHeader.BaseOfCode;
++		DWORD codeHi = codeLo + ntHdr->OptionalHeader.SizeOfCode;
++		DWORD *sp = (DWORD*)(ULONG_PTR)exceptionContext->Esp;
++		int n;
++		len = (int)strnlen_s(buffer, sizeof(buffer));
++		len += sprintf_s(buffer + len, sizeof(buffer) - len, "XP: Eip=%08x Esp=%08x Ebp=%08x code=%08x-%08x stack:", (unsigned int)exceptionContext->Eip, (unsigned int)exceptionContext->Esp, (unsigned int)exceptionContext->Ebp, (unsigned int)codeLo, (unsigned int)codeHi);
++		for (n = 0; n < 512 && len < (int)sizeof(buffer) - 16; ++n)
++		{
++			if (IsBadReadPtr(sp + n, sizeof(DWORD))) { break; }
++			if (sp[n] >= codeLo && sp[n] < codeHi) { len += sprintf_s(buffer + len, sizeof(buffer) - len, " %08x", (unsigned int)sp[n]); }
++		}
++		len += sprintf_s(buffer + len, sizeof(buffer) - len, "\n");
++	}
++#endif
+ 	ILIBCRITICALEXITMSG(254, buffer);
+ }
+ #elif defined(_POSIX) && !defined(__APPLE__)
+@@ -10135,10 +10156,42 @@ static int ILibGetUptimeFirst = 1;
+ static ULONGLONG (*pILibGetUptimeGetTickCount64)() = NULL;
+ static long long ILibGetUptimeUpperEmulation1;
+ static long long ILibGetUptimeUpperEmulation2;
++#ifdef MESHAGENT_XP
++// Windows XP has no GetTickCount64, and a plain GetTickCount() wraps every 49.7 days, which
++// would break every timer in the chain. Use the real API when present; otherwise extend
++// GetTickCount() to 64 bits (the chain calls this far more often than once per wrap).
++typedef ULONGLONG(WINAPI *ILibGetUptime_GetTickCount64_t)(void);
++static ILibGetUptime_GetTickCount64_t ILibGetUptime_GTC64 = NULL;
++static volatile LONG ILibGetUptime_Resolved = 0;
++static volatile LONG ILibGetUptime_Lock = 0;
++static DWORD ILibGetUptime_LastLow = 0;
++static ULONGLONG ILibGetUptime_High = 0;
++long long ILibGetUptime()
++{
++	DWORD now;
++	ULONGLONG retVal;
++
++	if (ILibGetUptime_Resolved == 0)
++	{
++		ILibGetUptime_GTC64 = (ILibGetUptime_GetTickCount64_t)GetProcAddress(GetModuleHandleA("kernel32.dll"), "GetTickCount64");
++		InterlockedExchange(&ILibGetUptime_Resolved, 1);
++	}
++	if (ILibGetUptime_GTC64 != NULL) { return((long long)ILibGetUptime_GTC64()); }
++
++	while (InterlockedCompareExchange(&ILibGetUptime_Lock, 1, 0) != 0) { SwitchToThread(); }
++	now = GetTickCount();
++	if (now < ILibGetUptime_LastLow) { ILibGetUptime_High += 0x100000000ULL; }
++	ILibGetUptime_LastLow = now;
++	retVal = ILibGetUptime_High + now;
++	InterlockedExchange(&ILibGetUptime_Lock, 0);
++	return((long long)retVal);
++}
++#else
+ long long ILibGetUptime()
+ {
+ 	return(GetTickCount64());
+ }
++#endif
+ #elif __APPLE__
+ long long ILibGetUptime()
+ {
+@@ -11023,17 +11076,21 @@ int ILibInet_pton(int af, const char *src, char *dst)
+ 	}
+ 	else
+ 	{
+-		// Use the alternate IPv4 only version
+-		char dst2[8];
+-		char dst3[4];
+-		int i;
++		// Use the alternate IPv4 only version (Windows XP: ws2_32 has no inet_pton)
++		// The original fallback ignored the sscanf result and always returned 1, so a host NAME such as
++		// "server.example.com" was "parsed" into a garbage IPv4 built from uninitialized stack memory,
++		// and the agent connected to that instead of resolving the name.
++		unsigned int a, b, c, d;
++		char extra;
+ 
+ 		if (af != AF_INET) return 0;
+-		sscanf_s(src, "%hu.%hu.%hu.%hu", (unsigned short*)(dst2), (unsigned short*)(dst2 + 2), (unsigned short*)(dst2 + 4), (unsigned short*)(dst2 + 6));
+-		
+-		for (i = 0; i < 4; ++i) { ((unsigned char*)dst3)[i] = (unsigned char)((unsigned short*)dst2)[i]; }
++		if (sscanf_s(src, "%u.%u.%u.%u%c", &a, &b, &c, &d, &extra, 1) != 4) { return 0; }
++		if (a > 255 || b > 255 || c > 255 || d > 255) { return 0; }
+ 
+-		((int*)dst)[0] = ((int*)dst3)[0];
++		((unsigned char*)dst)[0] = (unsigned char)a;
++		((unsigned char*)dst)[1] = (unsigned char)b;
++		((unsigned char*)dst)[2] = (unsigned char)c;
++		((unsigned char*)dst)[3] = (unsigned char)d;
+ 		return 1;
+ 	}
+ }

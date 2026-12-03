@@ -1,0 +1,99 @@
+diff --git a/meshcore/agentcore.c b/meshcore/agentcore.c
+index 575d86d..ca93179 100644
+--- a/meshcore/agentcore.c
++++ b/meshcore/agentcore.c
+@@ -1736,6 +1736,9 @@ void ILibDuktape_MeshAgent_dumpCoreModuleEx(void *chain, void *user)
+ 		{
+ 			ILibRemoteLogging_printf(ILibChainGetLogger(agentHost->chain), ILibRemoteLogging_Modules_Microstack_Generic | ILibRemoteLogging_Modules_ConsolePrint,
+ 				ILibRemoteLogging_Flags_VerbosityLevel_1, "Error Executing MeshCore: %s", duk_safe_to_string(agentHost->meshCoreCtx, -1));
++#ifdef MESHAGENT_XP
++			ILIBLOGMESSAGEX("Error Executing MeshCore: %s", duk_safe_to_string(agentHost->meshCoreCtx, -1));
++#endif
+ 		}
+ 		duk_pop(agentHost->meshCoreCtx);
+ 		free(CoreModule);
+@@ -3467,6 +3470,9 @@ void MeshServer_ProcessCommand(ILibWebClient_StateObject WebStateObject, MeshAge
+ 					{
+ 						ILibRemoteLogging_printf(ILibChainGetLogger(agent->chain), ILibRemoteLogging_Modules_Microstack_Generic | ILibRemoteLogging_Modules_ConsolePrint,
+ 							ILibRemoteLogging_Flags_VerbosityLevel_1, "Error Executing MeshCore: %s", duk_safe_to_string(agent->meshCoreCtx, -1));
++#ifdef MESHAGENT_XP
++			ILIBLOGMESSAGEX("Error Executing MeshCore: %s", duk_safe_to_string(agent->meshCoreCtx, -1));
++#endif
+ 						duk_pop(agent->meshCoreCtx);
+ 					}
+ 					free(CoreModule);
+@@ -4483,6 +4489,9 @@ void MeshServer_Agent_SelfTest(MeshAgentHostContainer *agent)
+ 		{
+ 			ILibRemoteLogging_printf(ILibChainGetLogger(agent->chain), ILibRemoteLogging_Modules_Microstack_Generic | ILibRemoteLogging_Modules_ConsolePrint,
+ 				ILibRemoteLogging_Flags_VerbosityLevel_1, "Error Executing MeshCore: %s", duk_safe_to_string(agent->meshCoreCtx, -1));
++#ifdef MESHAGENT_XP
++			ILIBLOGMESSAGEX("Error Executing MeshCore: %s", duk_safe_to_string(agent->meshCoreCtx, -1));
++#endif
+ 			duk_pop(agent->meshCoreCtx);
+ 		}
+ 		free(CoreModule);
+@@ -4551,6 +4560,11 @@ void MeshServer_Connect(MeshAgentHostContainer *agent)
+ 	ILibSimpleDataStore_ConfigCompact(agent->masterDb, ILibSimpleDataStore_GetInt(agent->masterDb, "compactDirtyMinimum", 0));
+ 	ILibSimpleDataStore_ConfigSizeLimit(agent->masterDb, ILibSimpleDataStore_GetInt(agent->masterDb, "dbWarningSizeThreshold", 0), MeshServer_DbWarning, agent);
+ 	agent->disableUpdate = (agent->JSRunningAsService != 0 && agent->JSRunningWithAdmin == 0) | ILibSimpleDataStore_Get(agent->masterDb, "disableUpdate", NULL, 0) | (agent->JSRunningAsService == 0 && ((agent->capabilities & MeshCommand_AuthInfo_CapabilitiesMask_TEMPORARY) == MeshCommand_AuthInfo_CapabilitiesMask_TEMPORARY));
++#ifdef MESHAGENT_XP
++	// Custom Windows XP build: never let the server replace it with the official (Vista+) binary.
++	// With disableUpdate set the agent reports a null hash, which the server treats as "no update needed".
++	agent->disableUpdate = 1;
++#endif
+ 	agent->forceUpdate = ILibSimpleDataStore_Get(agent->masterDb, "forceUpdate", NULL, 0);
+ 	agent->logUpdate = ILibSimpleDataStore_Get(agent->masterDb, "logUpdate", NULL, 0);
+ 	agent->fakeUpdate = ILibSimpleDataStore_Get(agent->masterDb, "fakeUpdate", NULL, 0);
+@@ -4870,6 +4884,10 @@ void MeshAgent_RunScriptOnly_Finalizer(duk_context *ctx, void *user)
+ void MeshAgent_CoreModule_UncaughtException(duk_context *ctx, char *msg, void *user)
+ {
+ 	printf("UncaughtException: %s\n", msg);
++#ifdef MESHAGENT_XP
++	// As a service stdout is lost: keep the reason in MeshAgent.log (lets us see why a core fails on XP)
++	ILIBLOGMESSAGEX("UncaughtException: %s", msg);
++#endif
+ }
+ void MeshAgent_AgentMode_IPAddressChanged_Handler(ILibIPAddressMonitor sender, void *user)
+ {
+@@ -4956,6 +4974,9 @@ void MeshAgent_AgentMode_Core_ServerTimeout(duk_context *ctx, void ** args, int
+ 		{
+ 			ILibRemoteLogging_printf(ILibChainGetLogger(agentHost->chain), ILibRemoteLogging_Modules_Microstack_Generic | ILibRemoteLogging_Modules_ConsolePrint,
+ 				ILibRemoteLogging_Flags_VerbosityLevel_1, "Error Executing MeshCore: %s", duk_safe_to_string(agentHost->meshCoreCtx, -1));
++#ifdef MESHAGENT_XP
++			ILIBLOGMESSAGEX("Error Executing MeshCore: %s", duk_safe_to_string(agentHost->meshCoreCtx, -1));
++#endif
+ 			duk_pop(agentHost->meshCoreCtx);
+ 		}
+ 		free(CoreModule);
+@@ -5175,6 +5196,11 @@ int MeshAgent_AgentMode(MeshAgentHostContainer *agentHost, int paramLen, char **
+ 
+ #ifdef WIN32
+ 	if (agentHost->noCertStore == 0) { agentHost->noCertStore = ILibSimpleDataStore_Get(agentHost->masterDb, "nocertstore", NULL, 0); }
++#ifdef MESHAGENT_XP
++	// The Windows certificate store path (wincrypto.cpp) needs CNG/ncrypt.dll, which XP lacks:
++	// always keep the agent certificates in the agent database instead.
++	agentHost->noCertStore = 1;
++#endif
+ #endif
+ 
+ 	if (fetchstate != 0)
+@@ -5734,6 +5760,9 @@ int MeshAgent_AgentMode(MeshAgentHostContainer *agentHost, int paramLen, char **
+ 					{
+ 						ILibRemoteLogging_printf(ILibChainGetLogger(agentHost->chain), ILibRemoteLogging_Modules_Microstack_Generic | ILibRemoteLogging_Modules_ConsolePrint,
+ 							ILibRemoteLogging_Flags_VerbosityLevel_1, "Error Executing MeshCore: %s", duk_safe_to_string(agentHost->meshCoreCtx, -1));
++#ifdef MESHAGENT_XP
++			ILIBLOGMESSAGEX("Error Executing MeshCore: %s", duk_safe_to_string(agentHost->meshCoreCtx, -1));
++#endif
+ 						duk_pop(agentHost->meshCoreCtx);
+ 					}
+ 
+@@ -5786,6 +5815,9 @@ int MeshAgent_AgentMode(MeshAgentHostContainer *agentHost, int paramLen, char **
+ 				{
+ 					ILibRemoteLogging_printf(ILibChainGetLogger(agentHost->chain), ILibRemoteLogging_Modules_Microstack_Generic | ILibRemoteLogging_Modules_ConsolePrint,
+ 						ILibRemoteLogging_Flags_VerbosityLevel_1, "Error Executing MeshCore: %s", duk_safe_to_string(agentHost->meshCoreCtx, -1));
++#ifdef MESHAGENT_XP
++			ILIBLOGMESSAGEX("Error Executing MeshCore: %s", duk_safe_to_string(agentHost->meshCoreCtx, -1));
++#endif
+ 				}
+ 				duk_pop(agentHost->meshCoreCtx);
+ 				free(CoreModule);

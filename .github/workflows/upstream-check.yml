@@ -1,0 +1,50 @@
+name: Upstream check
+
+# Weekly early warning:
+#  1. do the patches still apply to the latest MeshAgent (Ylianst/MeshAgent master)?
+#  2. does the latest MeshCentral core (agents/meshcore.js) or the agent's JavaScript modules ask for
+#     Windows APIs that XP SP3 lacks and that src/xpfallback.c does not cover yet? Such an API kills
+#     the core at startup on XP (no desktop/terminal/files).
+# It does not build anything; failures here mean "time to refresh the patches".
+
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch latest MeshAgent and MeshCentral core
+        run: |
+          git clone -q --depth 1 https://github.com/Ylianst/MeshAgent.git upstream
+          curl -fsSL -o meshcore.js https://raw.githubusercontent.com/Ylianst/MeshCentral/master/agents/meshcore.js
+          pinned=$(jq -r .meshagent.commit upstream.json)
+          latest=$(git -C upstream rev-parse HEAD)
+          {
+            echo "### Upstream"
+            echo "- Pinned MeshAgent commit: \`$pinned\`"
+            echo "- Latest MeshAgent commit: \`$latest\` ($(git -C upstream log -1 --format=%cs))"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Do the patches apply to the latest MeshAgent?
+        run: |
+          ok=1
+          for p in patches/*.patch; do
+            if git -C upstream apply --check "$GITHUB_WORKSPACE/$p"; then
+              echo "- ✅ \`$p\`" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "- ❌ \`$p\` does not apply" >> "$GITHUB_STEP_SUMMARY"; ok=0
+            fi
+          done
+          [ $ok = 1 ]
+
+      - name: Windows APIs missing on XP and not covered by src/xpfallback.c
+        if: always()
+        run: python3 tools/find-missing-apis.py --meshagent upstream --meshcore meshcore.js --summary "$GITHUB_STEP_SUMMARY"

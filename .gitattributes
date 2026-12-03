@@ -1,0 +1,7 @@
+# Patches must reach "git apply" byte-for-byte (no CRLF conversion on Windows checkouts)
+*.patch -text
+# cmd.exe needs CRLF
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.props text eol=crlf
+* text=auto

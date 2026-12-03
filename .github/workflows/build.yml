@@ -1,0 +1,74 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      meshagent_commit:
+        description: 'MeshAgent commit to build (empty = the one pinned in upstream.json)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build (patch, compile, check imports against Windows XP SP3)
+        shell: powershell
+        run: .\build\build.ps1 -OutDir dist -MeshAgentCommit "${{ github.event.inputs.meshagent_commit }}"
+
+      - name: Package
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_REF -like 'refs/tags/*') { $v = $env:GITHUB_REF_NAME } else { $v = 'dev-' + $env:GITHUB_SHA.Substring(0, 7) }
+          $name = "MeshAgent-WinXP-$v"
+          New-Item -ItemType Directory -Path "pkg\$name" -Force | Out-Null
+          Copy-Item dist\meshagent-xp32.exe, dist\xpcheck.exe, dist\install-xp.bat, dist\BUILDINFO.txt, LICENSE, THIRD_PARTY_NOTICES.md "pkg\$name"
+          Compress-Archive -Path "pkg\$name\*" -DestinationPath "pkg\$name.zip"
+          Compress-Archive -Path dist\meshagent-xp32.pdb, dist\meshagent-xp32.map -DestinationPath "pkg\$name-symbols.zip"
+          Remove-Item "pkg\$name" -Recurse -Force
+          Copy-Item dist\meshagent-xp32.exe, dist\xpcheck.exe, dist\install-xp.bat pkg\
+          Get-ChildItem pkg -File | Sort-Object Name | ForEach-Object { '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name } | Set-Content pkg\SHA256SUMS.txt -Encoding ASCII
+          $info = Get-Content dist\BUILDINFO.txt
+          $notes = @(
+            "Unofficial build of the MeshCentral agent (MeshAgent) for **Windows XP SP3 (x86)**.",
+            "",
+            '```',
+            $info,
+            '```',
+            "",
+            "**Install:** download ``$name.zip``, unzip it on the XP machine, add the ``.msh`` file of your MeshCentral device group to the same folder and run ``install-xp.bat`` as Administrator. See the README for details and limitations.",
+            "",
+            "``$name-symbols.zip`` contains the PDB and the linker map to resolve crash addresses written to ``MeshAgent.log``.",
+            "",
+            "SHA-256:",
+            '```',
+            (Get-Content pkg\SHA256SUMS.txt),
+            '```'
+          )
+          $notes | Set-Content pkg-notes.md -Encoding UTF8
+          "VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MeshAgent-WinXP-${{ env.VERSION }}
+          path: pkg/*
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = (Get-ChildItem pkg -File).FullName
+          gh release create $env:GITHUB_REF_NAME $files --title "MeshAgent for Windows XP $env:GITHUB_REF_NAME" --notes-file pkg-notes.md
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

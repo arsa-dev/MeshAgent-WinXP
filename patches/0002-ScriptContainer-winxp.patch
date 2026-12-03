@@ -1,0 +1,75 @@
+diff --git a/microscript/ILibDuktape_ScriptContainer.c b/microscript/ILibDuktape_ScriptContainer.c
+index c07c12f..7c0607c 100644
+--- a/microscript/ILibDuktape_ScriptContainer.c
++++ b/microscript/ILibDuktape_ScriptContainer.c
+@@ -1789,7 +1789,20 @@ duk_ret_t ILibDuktape_ScriptContainer_OS_networkInterfaces(duk_context *ctx)
+ 	DWORD tmpBufferSize = sizeof(tmpBuffer);
+ 	IP_ADAPTER_ADDRESSES *padapters = (IP_ADAPTER_ADDRESSES*)tmpBuffer;
+ 	unsigned long mask;
++#ifdef MESHAGENT_XP
++	{
++		// Windows XP predates GAA_FLAG_INCLUDE_GATEWAYS: if it is rejected, ask again without it
++		ULONG gaaResult = GetAdaptersAddresses(AF_UNSPEC, GAA_FLAG_INCLUDE_GATEWAYS | GAA_FLAG_SKIP_FRIENDLY_NAME | GAA_FLAG_SKIP_DNS_SERVER | GAA_FLAG_SKIP_ANYCAST, NULL, (PIP_ADAPTER_ADDRESSES)tmpBuffer, &tmpBufferSize);
++		if (gaaResult == ERROR_INVALID_PARAMETER)
++		{
++			tmpBufferSize = sizeof(tmpBuffer);
++			gaaResult = GetAdaptersAddresses(AF_UNSPEC, GAA_FLAG_SKIP_FRIENDLY_NAME | GAA_FLAG_SKIP_DNS_SERVER | GAA_FLAG_SKIP_ANYCAST, NULL, (PIP_ADAPTER_ADDRESSES)tmpBuffer, &tmpBufferSize);
++		}
++		if (gaaResult != NO_ERROR) { return(ILibDuktape_Error(ctx, "os.networkInterfaces(): Internal Error")); }
++	}
++#else
+ 	if (GetAdaptersAddresses(AF_UNSPEC, GAA_FLAG_INCLUDE_GATEWAYS | GAA_FLAG_SKIP_FRIENDLY_NAME | GAA_FLAG_SKIP_DNS_SERVER | GAA_FLAG_SKIP_ANYCAST, NULL, (PIP_ADAPTER_ADDRESSES)tmpBuffer, &tmpBufferSize) != NO_ERROR) { return(ILibDuktape_Error(ctx, "os.networkInterfaces(): Internal Error")); }
++#endif
+ 	while (padapters != NULL)
+ 	{
+ 
+@@ -1802,7 +1815,13 @@ duk_ret_t ILibDuktape_ScriptContainer_OS_networkInterfaces(duk_context *ctx)
+ 			duk_push_string(ctx, ILibRemoteLogging_ConvertAddress((struct sockaddr*)addr->Address.lpSockaddr));
+ 			duk_put_prop_string(ctx, -2, "address");
+ 
++#ifdef MESHAGENT_XP
++			// FirstGatewayAddress only exists in the Vista+ layout; XP returns a shorter structure
++			if (padapters->Length >= RTL_SIZEOF_THROUGH_FIELD(IP_ADAPTER_ADDRESSES, FirstGatewayAddress) &&
++				padapters->FirstGatewayAddress != NULL && ((struct sockaddr*)padapters->FirstGatewayAddress->Address.lpSockaddr)->sa_family == ((struct sockaddr*)addr->Address.lpSockaddr)->sa_family)
++#else
+ 			if (padapters->FirstGatewayAddress != NULL && ((struct sockaddr*)padapters->FirstGatewayAddress->Address.lpSockaddr)->sa_family == ((struct sockaddr*)addr->Address.lpSockaddr)->sa_family)
++#endif
+ 			{
+ 				duk_push_string(ctx, ILibRemoteLogging_ConvertAddress((struct sockaddr*)padapters->FirstGatewayAddress->Address.lpSockaddr));
+ 				duk_put_prop_string(ctx, -2, "gateway");
+@@ -1817,7 +1836,14 @@ duk_ret_t ILibDuktape_ScriptContainer_OS_networkInterfaces(duk_context *ctx)
+ 
+ 			if (((struct sockaddr_in*)addr->Address.lpSockaddr)->sin_family == AF_INET)
+ 			{
++#ifdef MESHAGENT_XP
++				// OnLinkPrefixLength is Vista+ (XP returns the shorter IP_ADAPTER_UNICAST_ADDRESS_XP) and
++				// ConvertLengthToIpv4Mask() does not exist on XP: compute the mask here, or omit it on XP.
++				if (addr->Length >= RTL_SIZEOF_THROUGH_FIELD(IP_ADAPTER_UNICAST_ADDRESS, OnLinkPrefixLength) && addr->OnLinkPrefixLength <= 32 &&
++					((mask = (addr->OnLinkPrefixLength == 0 ? 0 : htonl(0xFFFFFFFFUL << (32 - addr->OnLinkPrefixLength)))), 1))
++#else
+ 				if (ConvertLengthToIpv4Mask(addr->OnLinkPrefixLength, &mask) == NO_ERROR)
++#endif
+ 				{
+ 					struct sockaddr_in tmpAddr;
+ 					memset(&tmpAddr, 0, sizeof(struct sockaddr_in));
+@@ -2556,9 +2582,17 @@ void ILibDuktape_ScriptContainer_OS_Push(duk_context *ctx, void *chain)
+ 			case 'win32':\
+ 				var GM = require('_GenericMarshal');\
+ 				var kernel32 = GM.CreateNativeProxy('kernel32.dll');\
+-				kernel32.CreateMethod('GetTickCount64');\
+-				var v = kernel32.GetTickCount64().bignum.div(require('bignum')('1000')).toString();\
+-				return (parseInt(v));\
++				try\
++				{\
++					kernel32.CreateMethod('GetTickCount64');\
++					var v = kernel32.GetTickCount64().bignum.div(require('bignum')('1000')).toString();\
++					return (parseInt(v));\
++				}\
++				catch (e)\
++				{\
++					kernel32.CreateMethod('GetTickCount');\
++					return (Math.floor((kernel32.GetTickCount().Val >>> 0) / 1000));\
++				}\
+ 				break;\
+ 			case 'linux':\
+ 				return (parseInt(require('fs').readFileSync('/proc/uptime').toString().split('.')[0]));\
