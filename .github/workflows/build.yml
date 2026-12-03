@@ -55,7 +55,8 @@ jobs:
             (Get-Content pkg\SHA256SUMS.txt),
             '```'
           )
-          [IO.File]::WriteAllLines((Join-Path $PWD 'pkg-notes.md'), [string[]]$notes, (New-Object Text.UTF8Encoding $false))  # UTF-8 without BOM
+          $lines = [string[]]@($notes | ForEach-Object { $_ })   # flatten the nested arrays (one line each)
+          [IO.File]::WriteAllLines((Join-Path $PWD 'pkg-notes.md'), $lines, (New-Object Text.UTF8Encoding $false))  # UTF-8 without BOM
           "VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - uses: actions/upload-artifact@v4
