@@ -55,7 +55,7 @@ jobs:
             (Get-Content pkg\SHA256SUMS.txt),
             '```'
           )
-          $notes | Set-Content pkg-notes.md -Encoding UTF8
+          [IO.File]::WriteAllLines((Join-Path $PWD 'pkg-notes.md'), [string[]]$notes, (New-Object Text.UTF8Encoding $false))  # UTF-8 without BOM
           "VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - uses: actions/upload-artifact@v4
