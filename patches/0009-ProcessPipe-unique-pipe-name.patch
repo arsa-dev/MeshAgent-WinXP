@@ -1,13 +1,23 @@
 diff --git a/microstack/ILibProcessPipe.c b/microstack/ILibProcessPipe.c
-index b484f9c..57868fe 100644
+index b484f9c..5233336 100644
 --- a/microstack/ILibProcessPipe.c
 +++ b/microstack/ILibProcessPipe.c
-@@ -511,7 +511,7 @@ ILibProcessPipe_PipeObject* ILibProcessPipe_CreatePipe(ILibProcessPipe_Manager m
+@@ -493,6 +493,7 @@ ILibProcessPipe_PipeObject* ILibProcessPipe_CreatePipe(ILibProcessPipe_Manager m
+ {
+ 	ILibProcessPipe_PipeObject* retVal = NULL;
+ #ifdef WIN32
++	static volatile LONG pipeSerial = 0;
+ 	unsigned int pipeCounter = 0;
+ 	char pipeName[255];
+ 	SECURITY_ATTRIBUTES saAttr;
+@@ -511,7 +512,9 @@ ILibProcessPipe_PipeObject* ILibProcessPipe_CreatePipe(ILibProcessPipe_Manager m
  
  	do
  	{
 -		sprintf_s(pipeName, sizeof(pipeName), "\\\\.\\pipe\\%p%u", (void*)retVal, pipeCounter++);
-+		sprintf_s(pipeName, sizeof(pipeName), "\\\\.\\pipe\\%u_%p_%u", (unsigned int)GetCurrentProcessId(), (void*)retVal, pipeCounter++); // Without the PID, two agent processes can pick the same name (no ASLR on XP)
++		// The object address alone is not unique: it is reused after a free, while a detached grandchild that
++		// inherited the old pipe may still keep that name alive (ERROR_PIPE_BUSY, and the agent exited).
++		sprintf_s(pipeName, sizeof(pipeName), "\\\\.\\pipe\\%u_%p_%u_%u", (unsigned int)GetCurrentProcessId(), (void*)retVal, (unsigned int)InterlockedIncrement(&pipeSerial), pipeCounter++);
  		retVal->mPipe_ReadEnd = CreateNamedPipeA(pipeName, FILE_FLAG_FIRST_PIPE_INSTANCE | PIPE_ACCESS_INBOUND | FILE_FLAG_OVERLAPPED, PIPE_TYPE_BYTE, 1, pipeBufferSize, pipeBufferSize, 0, &saAttr);
  		if (retVal->mPipe_ReadEnd == (HANDLE)INVALID_HANDLE_VALUE) { ILIBCRITICALEXIT(254); }
  	} while (retVal->mPipe_ReadEnd == (HANDLE)ERROR_ACCESS_DENIED);

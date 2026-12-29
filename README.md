@@ -109,8 +109,9 @@ Running commands remotely: XP has no PowerShell, so use `cmd` (for example `mesh
 6. **`0007-WebRTC-monotonic-time.patch`** *(not guarded)*: consent freshness and TURN refresh use the uptime.
 7. **`0008-Crypto-fixed-cert-validity.patch`**: agent certificates are valid from 2000 to 2049 whatever the
    clock says when they are created.
-8. **`0009-ProcessPipe-unique-pipe-name.patch`** *(not guarded)*: pipe names include the process ID. Without
-   ASLR two agent processes can pick the same name, and the second one exits (`ILibProcessPipe.c (254,231)`).
+8. **`0009-ProcessPipe-unique-pipe-name.patch`** *(upstream bug, not guarded)*: pipe names were only the object
+   address, which is reused after a free. If a detached process still held the old pipe, the next command got
+   `ERROR_PIPE_BUSY` and the agent exited (`ILibProcessPipe.c (254,231)`). A process-wide serial is added.
 
 `src/xpcheck.c` builds `xpcheck.exe`, shipped with every release.
 
