@@ -1,0 +1,19 @@
+diff --git a/microstack/ILibCrypto.c b/microstack/ILibCrypto.c
+index 498e3cd..12cbcb3 100644
+--- a/microstack/ILibCrypto.c
++++ b/microstack/ILibCrypto.c
+@@ -1156,8 +1156,14 @@ int __fastcall util_mkCertEx(struct util_cert *rootcert, struct util_cert* cert,
+ 	util_randomtext(8, serial);
+ 	X509_set_version(x, 2);
+ 	ASN1_STRING_set(X509_get_serialNumber(x), serial, 8);
++#ifdef MESHAGENT_XP
++	// XP machines often have a dead CMOS battery: do not tie the validity to a clock that may be decades off
++	ASN1_TIME_set_string(X509_get_notBefore(x), "20000101000000Z");
++	ASN1_TIME_set_string(X509_get_notAfter(x), "20491231235959Z");
++#else
+ 	X509_gmtime_adj(X509_get_notBefore(x), (long)60 * 60 * 24 * -10);
+ 	X509_gmtime_adj(X509_get_notAfter(x), (long)60 * 60 * 24 * days);
++#endif
+ 	X509_set_pubkey(x, pk);
+ 
+ 	// Set the subject name

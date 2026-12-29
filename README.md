@@ -87,6 +87,8 @@ Running commands remotely: XP has no PowerShell, so use `cmd` (for example `mesh
    - Crash handler: also logs `Eip` and the stack values pointing into the agent code. XP's `dbghelp` cannot
      walk the stack; resolve the addresses with the `.map` file from the `-symbols.zip` of the release
      (XP has no ASLR, so the program always loads at `0x00400000`).
+   - `ILibChain_Continue()` and `ILibGetTimeStamp()` *(not guarded)*: timeouts are measured with the uptime, not
+     the wall clock, so setting the clock back cannot leave the agent waiting (dead CMOS batteries are common).
 2. **`0002-ScriptContainer-winxp.patch`**: `os.networkInterfaces()` reads `IP_ADAPTER_*` fields that only
    exist in the Vista layout (`FirstGatewayAddress`, `OnLinkPrefixLength`); XP returns shorter structures.
    Checks `Length`, retries without `GAA_FLAG_INCLUDE_GATEWAYS` and computes the netmask itself
@@ -100,6 +102,15 @@ Running commands remotely: XP has no PowerShell, so use `cmd` (for example `mesh
    [RegisterPowerSettingNotification] Not Found` and the agent stays online with no desktop, terminal or
    files (`caps 24` in MeshCentral). `SHCreateMemStream` is resolved by ordinal 12 (XP's shlwapi exports it
    only that way). `GetSystemFirmwareTable` is a stub: YY-Thunks' emulation crashed in `memcpy` on XP.
+5. **`0005-kvm-input-low-color-depth.patch`** and **`0006-kvm-tile-low-color-depth.patch`** *(upstream bug, not
+   guarded)*: on a 4/8/16 bpp screen (e.g. no graphics driver) `GetDIBits()` writes a color table or masks past
+   the end of a `BITMAPINFO` on the stack; the desktop process died in `KVM_GetCursorHash` with `c0000409` and
+   the remote desktop stayed black. The capture is also converted to 32 bpp.
+6. **`0007-WebRTC-monotonic-time.patch`** *(not guarded)*: consent freshness and TURN refresh use the uptime.
+7. **`0008-Crypto-fixed-cert-validity.patch`**: agent certificates are valid from 2000 to 2049 whatever the
+   clock says when they are created.
+8. **`0009-ProcessPipe-unique-pipe-name.patch`** *(not guarded)*: pipe names include the process ID. Without
+   ASLR two agent processes can pick the same name, and the second one exits (`ILibProcessPipe.c (254,231)`).
 
 `src/xpcheck.c` builds `xpcheck.exe`, shipped with every release.
 

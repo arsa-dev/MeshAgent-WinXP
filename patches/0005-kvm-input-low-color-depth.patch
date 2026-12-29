@@ -1,0 +1,28 @@
+diff --git a/meshcore/KVM/Windows/input.c b/meshcore/KVM/Windows/input.c
+index 3ea409b..1ead51b 100644
+--- a/meshcore/KVM/Windows/input.c
++++ b/meshcore/KVM/Windows/input.c
+@@ -160,10 +160,13 @@ int KVM_GetCursorHash(HCURSOR hc, char *buffer, size_t bufferLen)
+ 			if (hdcMem != NULL && hbmCanvas != NULL)
+ 			{
+ 				HGDIOBJ hbmold = SelectObject(hdcMem, hbmCanvas);
+-				BITMAPINFO bmpInfo;
++				// BITMAPINFO only has room for one RGBQUAD, but GetDIBits() writes a color table (up to 256
++				// entries) or three masks when the screen is not 24/32 bpp: that overran the stack.
++				struct { BITMAPINFO info; RGBQUAD colors[256]; } bmpInfoEx;
++				#define bmpInfo bmpInfoEx.info
+ 				char *tmpBuffer;
+ 
+-				ZeroMemory(&bmpInfo, sizeof(bmpInfo));
++				ZeroMemory(&bmpInfoEx, sizeof(bmpInfoEx));
+ 				bmpInfo.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+ 				bmpInfo.bmiHeader.biCompression = BI_RGB;
+ 
+@@ -177,6 +180,7 @@ int KVM_GetCursorHash(HCURSOR hc, char *buffer, size_t bufferLen)
+ 
+ 				free(tmpBuffer);
+ 				SelectObject(hdcMem, hbmold);
++				#undef bmpInfo
+ 			}
+ 			if (hbmCanvas != NULL) { DeleteObject(hbmCanvas); }
+ 			if (hdcMem != NULL) { DeleteDC(hdcMem); }

@@ -1,6 +1,6 @@
 # Updating to a newer MeshAgent
 
-The patches are small and touch four upstream files. To move to a newer upstream commit:
+The patches are small and touch nine upstream files. To move to a newer upstream commit:
 
 1. **Check** (Linux, macOS or Git Bash):
    ```sh

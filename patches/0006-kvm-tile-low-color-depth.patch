@@ -1,0 +1,41 @@
+diff --git a/meshcore/KVM/Windows/tile.cpp b/meshcore/KVM/Windows/tile.cpp
+index f51df97..10aef33 100644
+--- a/meshcore/KVM/Windows/tile.cpp
++++ b/meshcore/KVM/Windows/tile.cpp
+@@ -480,7 +480,9 @@ int get_tile_at(int x, int y, void** buffer, long long *bufferSize, void *deskto
+ // This function captures the entire desktop buffer to scan.
+ int get_desktop_buffer(void **buffer, long long *bufferSize, long* mouseMove)
+ {
+-	BITMAPINFO bmpInfo;
++	// Room for the color table or masks that GetDIBits() writes when the screen is not 24/32 bpp
++	struct { BITMAPINFO info; RGBQUAD colors[256]; } bmpInfoEx;
++	BITMAPINFO &bmpInfo = bmpInfoEx.info;
+ 
+ 	*buffer = NULL; // If anything fails, this will be the indication.
+ 	*bufferSize = 0;
+@@ -546,7 +548,7 @@ int get_desktop_buffer(void **buffer, long long *bufferSize, long* mouseMove)
+ 		}
+ 	}
+ 
+-	ZeroMemory(&bmpInfo, sizeof(BITMAPINFO));
++	ZeroMemory(&bmpInfoEx, sizeof(bmpInfoEx));
+ 	bmpInfo.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+ 
+ 	// Populates some fields in the bmpInfo struct based on the properties of the bitmap.
+@@ -557,6 +559,16 @@ int get_desktop_buffer(void **buffer, long long *bufferSize, long* mouseMove)
+ 		return(1);
+ 	}
+ 
++	if (bmpInfo.bmiHeader.biBitCount < 24)
++	{
++		// 4/8/16 bpp screen (e.g. no graphics driver): the tile code has no palette and copies rows without
++		// padding, so let GDI convert the capture to 32 bpp.
++		bmpInfo.bmiHeader.biBitCount = 32;
++		bmpInfo.bmiHeader.biClrUsed = 0;
++		bmpInfo.bmiHeader.biClrImportant = 0;
++		bmpInfo.bmiHeader.biSizeImage = 0;
++	}
++
+ 	if (bmpInfo.bmiHeader.biSizeImage <= 0)
+ 	{
+ 		bmpInfo.bmiHeader.biSizeImage = bmpInfo.bmiHeader.biWidth * abs(bmpInfo.bmiHeader.biHeight) * (bmpInfo.bmiHeader.biBitCount + 7) / 8;

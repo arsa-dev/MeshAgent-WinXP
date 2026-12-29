@@ -1,8 +1,36 @@
 diff --git a/microstack/ILibParsers.c b/microstack/ILibParsers.c
-index fdac64a..acaa99c 100644
+index fdac64a..23fca96 100644
 --- a/microstack/ILibParsers.c
 +++ b/microstack/ILibParsers.c
-@@ -2801,6 +2801,27 @@ void ILib_WindowsExceptionDebugEx(ILib_DumpEnabledContext *dumpEnabledExceptionC
+@@ -2464,7 +2464,7 @@ ILibExportMethod ILibChain_Continue_Result ILibChain_Continue(void *Chain, ILibC
+ 	ILibChain_Link *module;
+ 	int slct = 0, vX = 0, mX = 0;
+ 	struct timeval tv;
+-	struct timeval startTime;
++	long long startTime;
+ 	fd_set readset;
+ 	fd_set errorset;
+ 	fd_set writeset;
+@@ -2476,7 +2476,7 @@ ILibExportMethod ILibChain_Continue_Result ILibChain_Continue(void *Chain, ILibC
+ 	root->continuationState = ILibChain_ContinuationState_CONTINUE;
+ 	currentNode = root->node;
+ 
+-	gettimeofday(&startTime, NULL);
++	startTime = ILibGetUptime(); // Not the wall clock: setting the time back would block here until it catches up
+ 	ILibRemoteLogging_printf(ILibChainGetLogger(chain), ILibRemoteLogging_Modules_Microstack_Generic, ILibRemoteLogging_Flags_VerbosityLevel_1, "ContinueChain...");
+ 
+ #ifdef WIN32
+@@ -2488,8 +2488,7 @@ ILibExportMethod ILibChain_Continue_Result ILibChain_Continue(void *Chain, ILibC
+ 	{
+ 		if (maxTimeout > 0)
+ 		{
+-			gettimeofday(&tv, NULL);
+-			if (tv.tv_sec > (startTime.tv_sec + maxTimeout / 1000))
++			if ((ILibGetUptime() - startTime) > (long long)maxTimeout)
+ 			{
+ 				root->continuationState = ILibChain_ContinuationState_END_CONTINUE;
+ 				ret = ILibChain_Continue_Result_TIMEOUT;
+@@ -2801,6 +2800,27 @@ void ILib_WindowsExceptionDebugEx(ILib_DumpEnabledContext *dumpEnabledExceptionC
  		}
  	}
  	
@@ -30,7 +58,21 @@ index fdac64a..acaa99c 100644
  	ILIBCRITICALEXITMSG(254, buffer);
  }
  #elif defined(_POSIX) && !defined(__APPLE__)
-@@ -10135,10 +10156,42 @@ static int ILibGetUptimeFirst = 1;
+@@ -9969,11 +9989,10 @@ int ILibGetMillisecondTimeSpan(struct timeval *tv1, struct timeval *tv2)
+ }
+ 
+ 
++// Only used to measure intervals, so it must not follow changes of the system clock
+ long ILibGetTimeStamp()
+ {
+-	struct timeval tv;
+-	gettimeofday(&tv, NULL);
+-	return((tv.tv_sec * 1000) + (tv.tv_usec / 1000));
++	return((long)ILibGetUptime());
+ }
+ int ILibIsLittleEndian() { int v = 1; return (((char*)&v)[0] == 1 ? 1 : 0); }
+ int ILibGetCurrentTimezoneOffset_Minutes()
+@@ -10135,10 +10154,42 @@ static int ILibGetUptimeFirst = 1;
  static ULONGLONG (*pILibGetUptimeGetTickCount64)() = NULL;
  static long long ILibGetUptimeUpperEmulation1;
  static long long ILibGetUptimeUpperEmulation2;
@@ -73,7 +115,7 @@ index fdac64a..acaa99c 100644
  #elif __APPLE__
  long long ILibGetUptime()
  {
-@@ -11023,17 +11076,21 @@ int ILibInet_pton(int af, const char *src, char *dst)
+@@ -11023,17 +11074,21 @@ int ILibInet_pton(int af, const char *src, char *dst)
  	}
  	else
  	{

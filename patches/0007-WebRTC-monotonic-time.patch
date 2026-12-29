@@ -1,0 +1,55 @@
+diff --git a/microstack/ILibWebRTC.c b/microstack/ILibWebRTC.c
+index 2219988..2959aa0 100644
+--- a/microstack/ILibWebRTC.c
++++ b/microstack/ILibWebRTC.c
+@@ -1530,6 +1530,14 @@ int ILibStun_WebRTC_UpdateOfferResponse(struct ILibStun_IceState *iceState, char
+ 	return (rlen + turnRecordSize);
+ }
+ 
++// Consent freshness and TURN refresh only measure intervals: use the uptime, so that changing the system
++// clock neither drops the session nor stops the refreshes. The one day offset keeps "0" meaning "never".
++static void ILibWebRTC_MonotonicTime(struct timeval *tv)
++{
++	tv->tv_sec = (long)(ILibGetUptime() / 1000) + 86400;
++	tv->tv_usec = 0;
++}
++
+ void ILibStun_WebRTC_ConsentFreshness_Continue(void *object)
+ {
+ 	struct ILibStun_dTlsSession *session = ILibWebRTC_DTLS_FROM_CONSENT_FRESHNESS_TIMER_OBJECT(object);
+@@ -1537,7 +1545,7 @@ void ILibStun_WebRTC_ConsentFreshness_Continue(void *object)
+ 	char TransactionID[12];
+ 	int SessionSlot;
+ 
+-	gettimeofday(&tv, NULL);
++	ILibWebRTC_MonotonicTime(&tv);
+ 
+ 	// If this was triggered, it means we haven't received a STUN/Response yet
+ 	// Based on http://tools.ietf.org/html/draft-muthu-behave-consent-freshness-04
+@@ -1571,7 +1579,7 @@ void ILibStun_WebRTC_ConsentFreshness_Start(void *object)
+ 	if (session->parent->IceStates[session->iceStateSlot] == NULL) { return; }
+ 
+ 	memset(TransactionID, 0, 12);
+-	gettimeofday(&tv, NULL);
++	ILibWebRTC_MonotonicTime(&tv);
+ 	session->freshnessTimestampStart = tv.tv_sec;
+ 
+ 	if ((((int*)ILibMemory_GetExtraMemory(session->remoteInterface, sizeof(struct sockaddr_in6)))[0] & ILibTURN_FLAGS_CHANNEL_DATA) == ILibTURN_FLAGS_CHANNEL_DATA)
+@@ -5874,7 +5882,7 @@ void ILibStun_DTLS_Success_OnCreateTURNChannelBinding(ILibTURN_ClientModule turn
+ 
+ 	UNREFERENCED_PARAMETER(turnModule);
+ 
+-	gettimeofday(&tv, NULL);
++	ILibWebRTC_MonotonicTime(&tv);
+ 	obj->dTlsSessions[(int)channelNumber]->channelBindingRefresh = tv.tv_sec;
+ 	if (success != 0)
+ 	{
+@@ -5905,7 +5913,7 @@ void ILibStun_DTLS_Success_OnCreateTURNChannelBinding2(ILibTURN_ClientModule tur
+ 
+ 	UNREFERENCED_PARAMETER(turnModule);
+ 
+-	gettimeofday(&tv, NULL);
++	ILibWebRTC_MonotonicTime(&tv);
+ 	obj->dTlsSessions[(int)channelNumber]->channelBindingRefresh = tv.tv_sec;
+ 	if (success != 0)
+ 	{
