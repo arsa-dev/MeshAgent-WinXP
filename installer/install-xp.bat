@@ -59,7 +59,21 @@ reg query "%SVCKEY%" /v ImagePath >nul 2>&1
 if errorlevel 1 goto :no_service
 echo The service already exists: stopping it to update.
 sc stop "%SVC%" >nul 2>&1
-ping -n 6 127.0.0.1 >nul
+rem The agent can hang while stopping (e.g. its desktop process crashed and Windows is still showing the
+rem error message). It must be gone before going on: otherwise the new one never starts.
+set /a WAITS=0
+:stop_wait
+ping -n 3 127.0.0.1 >nul
+sc query "%SVC%" | find "STOPPED" >nul
+if not errorlevel 1 goto :stopped
+set /a WAITS+=1
+if %WAITS% LSS 10 goto :stop_wait
+echo The agent did not stop by itself: ending its process.
+:stopped
+taskkill /f /im MeshAgent.exe >nul 2>&1
+ping -n 3 127.0.0.1 >nul
+tasklist /fi "imagename eq MeshAgent.exe" 2>nul | find /i "MeshAgent.exe" >nul
+if not errorlevel 1 ( echo ERROR: the old agent is still running. Restart the computer and try again. & goto :end )
 :no_service
 if not exist "%DEST%" mkdir "%DEST%"
 copy /y "meshagent-xp32.exe" "%DEST%\MeshAgent.exe" >nul

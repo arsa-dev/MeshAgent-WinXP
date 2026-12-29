@@ -20,7 +20,7 @@ Tested on Windows XP Professional SP3 (x86) against a MeshCentral 1.3.1 server:
 | Feature | Status |
 |---|---|
 | Connects, runs the MeshCentral core (full capabilities) | ✅ |
-| Remote desktop (Desktop tab) | ✅ |
+| Remote desktop (Desktop tab) | ✅ (since v1.1.0 also on 256-color screens, e.g. no graphics driver) |
 | File transfer | ✅ (upload tested) |
 | Run commands (`cmd`) | ✅ |
 | Install / update / uninstall with `install-xp.bat` | ✅ |
@@ -42,7 +42,8 @@ Server 2003 have not been tried.
      installs nothing if one is missing;
    - copies the agent to `%ProgramFiles%\Mesh Agent\MeshAgent.exe` (+ `MeshAgent.msh`);
    - creates or updates the `Mesh Agent` service (LocalSystem, automatic start, restart on failure),
-     starts it and checks that it is running.
+     starts it and checks that it is running. When updating, it first makes sure that the old agent is really
+     gone, and ends its process if it hangs while stopping.
 
 The device appears in MeshCentral within 1–2 minutes. Other options:
 
@@ -56,6 +57,13 @@ After `/uninstall` the agent identity (`MeshAgent.db`) is deleted, so a reinstal
 
 Running commands remotely: XP has no PowerShell, so use `cmd` (for example `meshctrl runcommand` **without**
 `--powershell`).
+
+## Known issues
+
+- On a brand new install the agent may exit once shortly after its first connection (crash in `memmove` while
+  starting the MeshCentral core). The service restarts by itself after one minute. Seen with v1.0.0.
+- The agent was once seen not answering commands for about three minutes during a recursive `findstr` over
+  `C:\`; it recovered by itself. Cause unknown.
 
 ## Differences from the official agent
 
